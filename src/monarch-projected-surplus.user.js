@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         Monarch Money Projected Surplus
 // @namespace    https://github.com/user/monarch-projected-surplus
-// @version      1.0.0
+// @version      1.1.0
 // @description  Shows projected surplus/deficit on Monarch Money budget page
 // @match        https://app.monarch.com/plan*
 // @grant        none
@@ -13,8 +13,15 @@
   'use strict';
 
   const ELEMENT_ID = 'projected-surplus-indicator';
-  const WIDGET_ROOT_SEL = '[class*="PlanSummaryWidget__Root"]';
-  const CARD_SEL = WIDGET_ROOT_SEL + ' .card';
+  // Sidebar summary card ("Left to budget"). Monarch moved this to their Tailwind-based
+  // design system (Dec 2026), so it's identified by data attributes rather than class names.
+  const WIDGET_ROOT_SEL = '[data-external-id="plan-summary-widget"]';
+  const CARD_CONTENT_SEL = WIDGET_ROOT_SEL + ' [data-mds="card-content"]';
+  const FOOTER_TITLE_SEL = [
+    '[class*="PlanSectionFooter__Title"]',
+    '[data-external-id="plan-row-title"]',
+    '[class*="PlanRowTitle__Title"]', // pre-Dec 2026
+  ].join(', ');
   const COLORS = {
     light: {
       red: 'rgb(206, 44, 49)',
@@ -99,7 +106,7 @@
   function getIncome() {
     const footers = document.querySelectorAll('[class*="PlanSectionFooter__Root"]');
     for (const footer of footers) {
-      const title = footer.querySelector('[class*="PlanRowTitle__Title"]');
+      const title = footer.querySelector(FOOTER_TITLE_SEL);
       if (title?.textContent?.trim() === 'Total Income') {
         const columns = footer.querySelectorAll('[class*="PlanGrid__PlanGridColumn"]');
         if (!columns[0]) return null;
@@ -112,18 +119,27 @@
     return null;
   }
 
-  function getExpenseCategories() {
+  function getExpensesSection() {
     const sectionsContainer = document.querySelector('[class*="Plan__SectionsContainer"]');
-    if (!sectionsContainer) return [];
+    if (!sectionsContainer) return null;
 
-    const expensesSection = sectionsContainer.children[1];
+    // Prefer locating the section by its header text; fall back to position (Income, Expenses, ...)
+    const sections = Array.from(sectionsContainer.children);
+    const byHeader = sections.find(section =>
+      section.querySelector('[class*="PlanSectionHeader__Title"]')?.textContent?.trim() === 'Expenses'
+    );
+    return byHeader || sections[1] || null;
+  }
+
+  function getExpenseCategories() {
+    const expensesSection = getExpensesSection();
     if (!expensesSection) return [];
 
     // Per-row extraction: individual category rows within the expenses section
     const rows = expensesSection.querySelectorAll('[class*="PlanGroupRight__StyledPlanGridRow"]');
     if (rows.length > 0) {
       return Array.from(rows).map(row => {
-        const input = row.querySelector('input');
+        const input = row.querySelector('input[name="budgeted"]') || row.querySelector('input');
         const columns = row.querySelectorAll('[class*="PlanGrid__PlanGridColumn"]');
         return {
           budget: parseCurrency(input?.value || columns[0]?.textContent),
@@ -137,7 +153,8 @@
     return Array.from(groupContainers).map(container => {
       const columns = container.querySelectorAll('[class*="PlanGrid__PlanGridColumn"]');
       return {
-        budget: parseCurrency(columns[0]?.textContent),
+        // Groups with a group-level budget (e.g. Flexible) render it as an editable input
+        budget: parseCurrency(columns[0]?.querySelector('input')?.value || columns[0]?.textContent),
         actual: parseCurrency(columns[1]?.textContent),
       };
     });
@@ -152,10 +169,9 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 16px;
-      border-radius: 8px;
+      padding: 20px;
+      border-radius: 12px;
       gap: 2px;
-      margin: 16px;
     `;
 
     const valueEl = document.createElement('div');
@@ -236,7 +252,7 @@
 
       let indicator = document.getElementById(ELEMENT_ID);
       if (!indicator) {
-        const card = document.querySelector(CARD_SEL);
+        const card = document.querySelector(CARD_CONTENT_SEL) || document.querySelector(WIDGET_ROOT_SEL);
         if (!card) return; // can't inject yet
         indicator = createIndicator();
         card.appendChild(indicator);

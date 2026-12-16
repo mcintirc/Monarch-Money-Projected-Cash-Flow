@@ -59,7 +59,8 @@ The script is a self-contained Tampermonkey userscript. It reads values directly
 
 ## Limitations
 
-- **DOM selectors may break** if Monarch updates their frontend. The script uses styled-component class prefixes (e.g., `PlanSectionFooter__Root`) which are reasonably stable but not guaranteed. If the script stops working after a Monarch update, the selectors will need updating.
+- **DOM selectors may break** if Monarch updates their frontend. The script uses styled-component class prefixes (e.g., `PlanSectionFooter__Root`) and, for newer components like the sidebar card, `data-external-id` attributes (e.g., `plan-summary-widget`). These are reasonably stable but not guaranteed. If the script stops working after a Monarch update, the selectors will need updating.
+- **Narrow windows:** Monarch hides the sidebar card when the page is narrow, so the indicator is hidden too.
 - **No data persistence.** The script calculates fresh from the DOM every time.
 
 ## Development
